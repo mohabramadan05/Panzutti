@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Banknote, Clock, Loader2, Smartphone, Star, Tag, X } from "lucide-react";
+import { Banknote, Clock, Loader2, MapPin, Smartphone, Star, Tag, X } from "lucide-react";
 import { OrderTypeToggle, TotalsRows, useCartSummary } from "./cart-view";
 import { ReservationPicker } from "./reservation-picker";
-import { LocationPicker, mapsLink, type LatLng } from "./location-picker";
+import { LocationPicker, geocodeAddress, mapsLink, type LatLng } from "./location-picker";
 import type { Branch } from "@/lib/data";
 import { openStatus } from "@/lib/data";
 import type { Catalog } from "@/lib/catalog";
 import type { Dictionary, Locale } from "@/lib/i18n";
 import { isPickValid, slotToDate } from "@/lib/reservation";
-import { lineTotal, toOrderItems } from "@/lib/cart";
+import { toOrderItems } from "@/lib/cart";
 import { saveLastOrder, type PlacedOrder } from "@/lib/last-order";
 import { supabase } from "@/lib/supabase";
 import { egp, normalizePhone, timeLabel } from "@/lib/format";
@@ -92,6 +92,12 @@ export function CheckoutForm({
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState("");
   const [open, setOpen] = useState(true);
+  // Address: typed, pinned on the map, or both. The map only fills the field while it's empty
+  // (or still holds an earlier map address); otherwise it offers its address as a suggestion.
+  const [addressFromMap, setAddressFromMap] = useState(false);
+  const [mapAddress, setMapAddress] = useState("");
+  const [findingPin, setFindingPin] = useState(false);
+  const [pinNotice, setPinNotice] = useState("");
   const pick = (en: string, ar: string | null) => (locale === "ar" ? ar || en : en);
   const instapayOn = branch.accepts_instapay && !!branch.instapay_address;
   const isReservation = s.type === "reservation";
@@ -144,6 +150,45 @@ export function CheckoutForm({
   const set = (f: Field) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setC((cur) => ({ ...cur, [f]: e.target.value }));
     setErrors((er) => ({ ...er, [f]: undefined }));
+    if (f === "address") {
+      setAddressFromMap(false);
+      // the pin came from the old text: find it again on blur
+      if (pinNotice) {
+        setLocation(null);
+        setPinNotice("");
+      }
+    }
+  };
+
+  const setPin = (p: LatLng | null) => {
+    setLocation(p);
+    setErrors((er) => ({ ...er, location: undefined, address: p ? undefined : er.address }));
+    setPinNotice("");
+    if (!p) setMapAddress("");
+  };
+
+  const fromMap = (a: string) => {
+    const address = a.slice(0, 300);
+    if (!c.address.trim() || addressFromMap) {
+      setC((cur) => ({ ...cur, address }));
+      setAddressFromMap(true);
+      setMapAddress("");
+      setErrors((er) => ({ ...er, address: undefined }));
+    } else if (address !== c.address.trim()) setMapAddress(address);
+  };
+
+  /** Distance pricing needs a pin: place the typed address on the map when there isn't one yet. */
+  const findPin = async () => {
+    if (s.type !== "delivery" || !s.delivery.byDistance || location || !c.address.trim()) return null;
+    setFindingPin(true);
+    const p = await geocodeAddress(c.address, locale);
+    setFindingPin(false);
+    if (p) {
+      setLocation(p);
+      setErrors((er) => ({ ...er, location: undefined }));
+      setPinNotice(t.addressFound);
+    }
+    return p;
   };
 
   const applyPromo = async () => {
@@ -172,8 +217,9 @@ export function CheckoutForm({
     if (!c.phone.trim()) er.phone = t.required;
     else if (!normalizePhone(c.phone)) er.phone = t.phoneInvalid;
     if (c.email.trim() && !EMAIL_RE.test(c.email.trim())) er.email = t.emailInvalid;
-    if (s.type === "delivery" && !c.address.trim()) er.address = t.required;
-    if (s.type === "delivery" && s.delivery.needsPin) er.location = t.pinRequired;
+    if (s.type === "delivery" && !c.address.trim() && !location) er.address = t.addressOrPin;
+    // with a typed address, submit() first tries to place it on the map
+    if (s.type === "delivery" && s.delivery.needsPin && !c.address.trim()) er.location = t.pinRequired;
     setErrors(er);
     const first = Object.keys(er)[0];
     if (first) document.getElementById(`f-${first}`)?.[first === "table" || first === "location" ? "scrollIntoView" : "focus"]();
@@ -184,6 +230,12 @@ export function CheckoutForm({
     e.preventDefault();
     setServerError("");
     if (!validate() || !supabase) return;
+    if (s.type === "delivery" && s.delivery.needsPin) {
+      // Found: stop so the customer sees the pin and the delivery fee before ordering
+      if (!(await findPin())) setErrors((er) => ({ ...er, location: t.addressNotFound }));
+      document.getElementById("f-location")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     setSubmitting(true);
     const phone = normalizePhone(c.phone)!;
     const { data, error } = await supabase.rpc("place_order", {
@@ -193,7 +245,8 @@ export function CheckoutForm({
       p_customer_phone: phone,
       p_customer_email: c.email.trim() || null,
       p_items: toOrderItems(s.lines),
-      p_delivery_address: s.type === "delivery" ? c.address.trim() : null,
+      // pin only: the driver uses the map link in the notes
+      p_delivery_address: s.type === "delivery" ? c.address.trim() || t.pinnedAddress : null,
       // orders have no lat/lng columns: the pin travels as a Google Maps link in the driver notes
       p_delivery_notes:
         s.type === "delivery" ? [c.addressNotes.trim(), location && `📍 ${mapsLink(location)}`].filter(Boolean).join("\n") || null : null,
@@ -297,23 +350,53 @@ export function CheckoutForm({
           </div>
           {s.type === "delivery" && (
             <>
-              <Input id="f-address" label={t.address} value={c.address} onChange={set("address")} autoComplete="street-address" placeholder={t.addressPlaceholder} error={errors.address} maxLength={300} />
+              <div>
+                <Input
+                  id="f-address"
+                  label={t.address}
+                  value={c.address}
+                  onChange={set("address")}
+                  onBlur={() => void findPin()}
+                  autoComplete="street-address"
+                  placeholder={t.addressPlaceholder}
+                  hint={t.addressOrMap}
+                  error={errors.address}
+                  maxLength={300}
+                />
+                {mapAddress && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setC((cur) => ({ ...cur, address: mapAddress }));
+                      setAddressFromMap(true);
+                      setMapAddress("");
+                    }}
+                    className="mt-2 flex w-full items-start gap-2 rounded-2xl bg-primary/5 px-4 py-2.5 text-start text-sm ring-1 ring-primary/30 transition hover:bg-primary/10"
+                  >
+                    <MapPin className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                    <span className="min-w-0">
+                      <span className="font-bold text-primary">{t.useMapAddress}</span> <span className="wrap-break-word text-muted-foreground">{mapAddress}</span>
+                    </span>
+                  </button>
+                )}
+              </div>
               <div id="f-location" className="scroll-mt-24">
                 <LocationPicker
                   locale={locale}
                   t={t}
                   value={location}
-                  onChange={(p) => {
-                    setLocation(p);
-                    setErrors((er) => ({ ...er, location: undefined }));
-                  }}
-                  onAddress={(a) => {
-                    setC((cur) => ({ ...cur, address: a.slice(0, 300) }));
-                    setErrors((er) => ({ ...er, address: undefined }));
-                  }}
+                  onChange={setPin}
+                  onAddress={fromMap}
                   required={s.delivery.byDistance}
                   message={errors.location || tooFarMessage}
                 />
+                {findingPin ? (
+                  <p className="mt-2 inline-flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" aria-hidden /> {t.findingAddress}
+                  </p>
+                ) : (
+                  pinNotice && !errors.location && !tooFar && <p className="mt-2 text-sm font-bold text-primary">{pinNotice}</p>
+                )}
               </div>
               <Input id="f-addressNotes" label={t.addressNotes} value={c.addressNotes} onChange={set("addressNotes")} maxLength={300} />
             </>
@@ -367,13 +450,28 @@ export function CheckoutForm({
         </div>
         <ul className="mt-4 space-y-3 text-sm">
           {s.lines.map((l) => (
-            <li key={l.key} className="flex justify-between gap-3">
-              <span className="min-w-0">
-                <span className="font-bold">{l.quantity}× {pick(l.item.name_en, l.item.name_ar)}</span>
-                {l.addons.length > 0 && <span className="block text-muted-foreground">{l.addons.map((a) => pick(a.name_en, a.name_ar)).join(" · ")}</span>}
-                {!l.available && <span className="block font-bold text-brand-red">{tCart.unavailable}</span>}
-              </span>
-              <span className="shrink-0 tabular-nums">{egp(lineTotal(l), locale)}</span>
+            <li key={l.key}>
+              {/* item at its own price, then every add-on on its own row with its own price */}
+              <div className="flex justify-between gap-3">
+                <span className="min-w-0 font-bold">
+                  {l.quantity}× {pick(l.item.name_en, l.item.name_ar)}
+                </span>
+                <span className="shrink-0 tabular-nums">{egp(l.item.price * l.quantity, locale)}</span>
+              </div>
+              {l.addons.length > 0 && (
+                <ul className="mt-1 space-y-0.5 ps-4 text-muted-foreground">
+                  {l.addons.map((a) => (
+                    <li key={a.id} className="flex justify-between gap-3">
+                      <span className="min-w-0">
+                        + {a.quantity > 1 && `${a.quantity}× `}
+                        {pick(a.name_en, a.name_ar)}
+                      </span>
+                      <span className="shrink-0 tabular-nums">{a.price > 0 ? `+${egp(a.price * a.quantity * l.quantity, locale)}` : t.addonFree}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!l.available && <span className="block font-bold text-brand-red">{tCart.unavailable}</span>}
             </li>
           ))}
         </ul>
@@ -475,7 +573,7 @@ export function CheckoutForm({
         )}
         <button
           type="submit"
-          disabled={blocked || submitting}
+          disabled={blocked || submitting || findingPin}
           className="mt-6 flex w-full items-center justify-between gap-3 rounded-full bg-brand-red px-6 py-4 font-extrabold text-brand-cream shadow-lg shadow-brand-red/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-muted-foreground disabled:shadow-none"
         >
           <span className="inline-flex items-center gap-2">

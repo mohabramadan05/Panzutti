@@ -21,10 +21,52 @@ type GMap = {
 type GoogleNS = {
   maps: {
     Map: new (el: HTMLElement, opts: object) => GMap;
-    Geocoder: new () => { geocode(req: { location: LatLng }): Promise<{ results: { formatted_address: string; types?: string[] }[] }> };
+    Geocoder: new () => {
+      geocode(req: {
+        location?: LatLng;
+        address?: string;
+        bounds?: { north: number; south: number; east: number; west: number };
+        componentRestrictions?: { country: string };
+      }): Promise<{
+        results: { formatted_address: string; types?: string[]; geometry?: { location: { lat(): number; lng(): number } } }[];
+      }>;
+    };
   };
 };
 type MapsWindow = Window & { google?: GoogleNS; __panzuttiMaps?: () => void; gm_authFailure?: () => void };
+
+// Greater Cairo, to prefer matches near the restaurant
+const CAIRO = { north: 30.25, south: 29.9, east: 31.6, west: 31.1 };
+
+/**
+ * Typed address → map point (Google when the Maps script is loaded, else OpenStreetMap).
+ * Null when nothing reliable is found; the customer then pins it by hand.
+ */
+export async function geocodeAddress(address: string, locale: Locale): Promise<LatLng | null> {
+  const q = address.trim();
+  if (q.length < 4) return null;
+  const g = (window as MapsWindow).google;
+  if (g?.maps?.Geocoder) {
+    try {
+      const { results } = await new g.maps.Geocoder().geocode({ address: q, bounds: CAIRO, componentRestrictions: { country: "EG" } });
+      const loc = results[0]?.geometry?.location;
+      if (loc) return { lat: loc.lat(), lng: loc.lng() };
+    } catch {
+      // fall through to OpenStreetMap
+    }
+  }
+  try {
+    const { west, north, east, south } = CAIRO;
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=eg&viewbox=${west},${north},${east},${south}&accept-language=${locale}&q=${encodeURIComponent(q)}`,
+    );
+    const hit = ((await res.json()) as { lat: string; lon: string }[])[0];
+    if (hit) return { lat: Number(hit.lat), lng: Number(hit.lon) };
+  } catch {
+    // offline / blocked
+  }
+  return null;
+}
 
 let loader: Promise<GoogleNS> | null = null;
 function loadMaps(locale: Locale, onAuthFail: () => void): Promise<GoogleNS> {
@@ -137,6 +179,16 @@ export function LocationPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- set the map up once per locale
   }, [locale]);
 
+  // Move the map when the pin is set from outside (GPS, a typed address, saved details)
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !value) return;
+    const c = m.getCenter();
+    if (c && Math.abs(c.lat() - value.lat) < 1e-6 && Math.abs(c.lng() - value.lng) < 1e-6) return;
+    m.panTo(value);
+    m.setZoom(17);
+  }, [value]);
+
   const locRequired = interactive ? t.locRequiredMap : t.locRequiredNoMap;
 
   const locate = () => {
@@ -147,11 +199,7 @@ export function LocationPicker({
       (pos) => {
         setLocating(false);
         const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        onChange(p);
-        if (map.current) {
-          map.current.panTo(p);
-          map.current.setZoom(17);
-        }
+        onChange(p); // the effect above moves the map
         void reverseGeocode(p);
       },
       (err) => {

@@ -1,44 +1,60 @@
 /**
  * Brand images. Everything is self-hosted from /public — nothing loads from the old panzutti.com site.
  * Menu photos live in /public/menu/<slug>.webp (see `localMenuImage` in lib/data.ts).
- * The character poses come from the Panzutti mascot sheet (D:\work\Panzutti_Mascots), trimmed and
- * converted to webp in /public/mascots.
+ * The character drawings (2026-12 set: line art with a cream sticker border) had their white
+ * background removed, were trimmed and converted to webp in /public/mascots.
+ * `right` = he points/looks towards the viewer's right; used to mirror him towards the content.
  */
+const ART = {
+  present: { src: "/mascots/present.webp", w: 562, h: 900, right: true }, // hand on hip, open hand presenting
+  present2: { src: "/mascots/present-2.webp", w: 564, h: 900, right: true }, // same pose, second drawing
+  chair: { src: "/mascots/chair.webp", w: 831, h: 900, right: true }, // relaxing on a chair, eyes closed
+  hungry: { src: "/mascots/hungry.webp", w: 721, h: 900, right: true }, // half body, fork, licking his lips
+  panuozzoRun: { src: "/mascots/panuozzo-run.webp", w: 900, h: 886, right: false }, // giant panuozzo, arm reaching out
+  thinking: { src: "/mascots/thinking.webp", w: 312, h: 900, right: true }, // green, hand on chin
+  steps: { src: "/mascots/steps.webp", w: 900, h: 835, right: false }, // sitting on steps with a panuozzo
+  panuozzoCarry: { src: "/mascots/panuozzo-carry.webp", w: 717, h: 900, right: true }, // walking with a giant panuozzo
+  walk: { src: "/mascots/walk.webp", w: 506, h: 900, right: true }, // walking, hand in pocket
+  badge: { src: "/mascots/badge.webp", w: 727, h: 900, right: true }, // red badge on the chain pattern, carrying a panuozzo
+} as const;
 
+/** Pose names used across the site → which drawing they show. */
 export const MASCOTS = {
-  classic: { src: "/brand/character.webp", w: 525, h: 900 }, // the original cut-out (points with his raised hand)
-  presenting: { src: "/mascots/presenting.webp", w: 545, h: 900 }, // colour, open hand presenting to the side
-  forkKnife: { src: "/mascots/fork-knife.webp", w: 819, h: 900 }, // colour, fork & knife, licking his lips
-  panuozzoWalk: { src: "/mascots/panuozzo-walk.webp", w: 687, h: 900 }, // cream tint, carrying a giant panuozzo
-  panuozzoLove: { src: "/mascots/panuozzo-love.webp", w: 701, h: 900 },
-  panuozzoExcited: { src: "/mascots/panuozzo-excited.webp", w: 688, h: 900 },
-  panuozzoGreeting: { src: "/mascots/panuozzo-greeting.webp", w: 900, h: 884 },
-  panuozzoEnjoy: { src: "/mascots/panuozzo-enjoy.webp", w: 705, h: 900 },
-  welcome: { src: "/mascots/welcome.webp", w: 419, h: 900 }, // waving
-  guide: { src: "/mascots/guide.webp", w: 479, h: 900 }, // pointing to the side
-  confirm: { src: "/mascots/confirm.webp", w: 409, h: 900 }, // thumbs up
-  engage: { src: "/mascots/engage.webp", w: 900, h: 740 }, // sitting on steps, eating
-  discover: { src: "/mascots/discover.webp", w: 292, h: 900 }, // thinking, hand on chin
-  walking: { src: "/mascots/walking.webp", w: 491, h: 900 },
-  sitting: { src: "/mascots/sitting.webp", w: 846, h: 900 }, // colour, relaxing on a chair
-  welcoming: { src: "/mascots/welcoming.webp", w: 825, h: 900 }, // half body, open arm
-  hungry: { src: "/mascots/hungry.webp", w: 804, h: 900 },
-  proud: { src: "/mascots/proud.webp", w: 661, h: 900 },
-  curious: { src: "/mascots/curious.webp", w: 741, h: 900 },
-  thankYou: { src: "/mascots/thank-you.webp", w: 672, h: 900 }, // colour portrait, eyes closed
-  stickerHappy: { src: "/mascots/sticker-happy.webp", w: 658, h: 743 },
-  stickerHungry: { src: "/mascots/sticker-hungry.webp", w: 645, h: 754 },
-  stickerCheeky: { src: "/mascots/sticker-cheeky.webp", w: 655, h: 736 },
-  stickerExcited: { src: "/mascots/sticker-excited.webp", w: 653, h: 745 },
-  stickerSatisfied: { src: "/mascots/sticker-satisfied.webp", w: 630, h: 732 },
-  stickerLove: { src: "/mascots/sticker-love.webp", w: 701, h: 900 },
-  stickerEnjoy: { src: "/mascots/sticker-enjoy.webp", w: 717, h: 900 },
+  classic: ART.present,
+  presenting: ART.present,
+  forkKnife: ART.hungry,
+  panuozzoWalk: ART.panuozzoCarry,
+  panuozzoLove: ART.badge,
+  panuozzoExcited: ART.panuozzoRun,
+  panuozzoGreeting: ART.panuozzoRun,
+  panuozzoEnjoy: ART.steps,
+  welcome: ART.present2,
+  guide: ART.present2,
+  confirm: ART.present2,
+  engage: ART.steps,
+  discover: ART.thinking,
+  walking: ART.walk,
+  sitting: ART.chair,
+  welcoming: ART.present,
+  hungry: ART.hungry,
+  proud: ART.present2,
+  curious: ART.thinking,
+  thankYou: ART.chair,
+  stickerHappy: ART.present,
+  stickerHungry: ART.hungry,
+  stickerCheeky: ART.thinking,
+  stickerExcited: ART.hungry,
+  stickerSatisfied: ART.chair,
+  stickerLove: ART.badge,
+  stickerEnjoy: ART.steps,
 } as const;
 
 export type MascotPose = keyof typeof MASCOTS;
 
 /** Poses that point/look towards the viewer's right. Every other pose points left. Used to mirror him towards the content in EN and AR. */
-export const FACES_RIGHT: ReadonlySet<MascotPose> = new Set<MascotPose>(["presenting", "guide", "welcome", "panuozzoGreeting", "panuozzoExcited"]);
+export const FACES_RIGHT: ReadonlySet<MascotPose> = new Set(
+  (Object.keys(MASCOTS) as MascotPose[]).filter((p) => MASCOTS[p].right),
+);
 
 export const brand = {
   mascot: MASCOTS.classic.src,
