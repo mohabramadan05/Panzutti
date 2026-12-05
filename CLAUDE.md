@@ -39,6 +39,7 @@ Owner: Mohab. Client: **Panzutti**, a panuozzo (wood-fired Neapolitan sandwich-p
 | New order alarm in Panzutti-Admin (`components/order-alarm.tsx`, every page for admin/staff/cashier): loops until Stop, opening the order, or the order leaves "pending"; needs one click per page load (browser rule) | ✅ Built — untested with a real login |
 | Roles: admin, staff, cashier (no reports), driver (admin panel `/deliveries` only); admin creates users and sets roles at `/users` (`database/panzutti_supabase_v6.sql` + Edge Function `supabase/functions/admin-users`) | ✅ Built — **needs v6 SQL run + `admin-users` deployed** |
 | Free delivery on promo codes: "Free delivery" checkbox under the discount (admin `/promo-codes` in Panzutti-Admin; column `promo_codes.free_delivery`; checkout shows "Free" for delivery; `database/panzutti_supabase_v9.sql`: `validate_promo_code` returns `free_delivery`, trigger zeroes `orders.delivery_fee`) | ✅ Built — **needs v9 SQL run** |
+| Promo pop-ups on the home page: "Show as a pop-up" in admin `/promo-codes` (mascot upload to `menu-images/promos/` or pick a website drawing, title + text EN/AR); `get_promo_popups()` → `components/promo-popup.tsx` (after the welcome pop-up, once a day per code; the code pre-fills checkout). Test code `XMAS25` seeded by `database/panzutti_supabase_v10.sql` | ✅ Built — **needs v10 SQL run** |
 
 ### How we got here
 1. Analysed panzutti.com.
@@ -276,6 +277,7 @@ The server validates sold-out items, required groups (`min_select`/`max_select`)
 ---
 
 ## 8. Things the owner still has to do (not code)
+- **Run `database/panzutti_supabase_v10.sql`** (SQL Editor, whole file, after v9): promo pop-ups + the test Christmas code `XMAS25`. Until then the home page shows no promo pop-up and the admin refuses to save a code with "Show as a pop-up" ticked. Then swap XMAS25's picture for the Christmas mascot in admin → Promo codes.
 - **Run `database/panzutti_supabase_v9.sql`** (SQL Editor, whole file, after v8): free-delivery promo codes. Until then the admin panel refuses to save a code with "Free delivery" ticked; other codes keep working.
 - **Run `database/panzutti_supabase_v8.sql`** (SQL Editor, whole file, after v7), then in Panzutti-Admin → Delivery prices enter the restaurant location and the rates. Until the location is set, delivery stays at the fixed fee.
 - **Run `database/panzutti_supabase_v7.sql`** (SQL Editor, whole file): points by amount + team gallery. Until then checkout shows no "you'll earn" line, completed orders still earn the old fixed points, and `/team` shows "couldn't load".

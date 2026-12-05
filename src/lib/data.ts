@@ -210,6 +210,37 @@ export async function getHomeData(): Promise<HomeData> {
   }
 }
 
+/** A promo code the admin chose to advertise in a home-page pop-up (get_promo_popups, v10). */
+export type PromoPopup = {
+  id: string;
+  code: string;
+  discount_type: "percent" | "fixed";
+  discount_value: number;
+  max_discount: number | null;
+  free_delivery: boolean;
+  min_order_total: number;
+  order_type: "pickup" | "delivery" | null;
+  ends_at: string | null;
+  image_url: string | null;
+  title_en: string | null;
+  title_ar: string | null;
+  text_en: string | null;
+  text_ar: string | null;
+};
+
+/** Pop-up promo codes for the home page. Empty when Supabase is down or v10 isn't run yet. */
+export async function getPromoPopups(): Promise<PromoPopup[]> {
+  if (!supabase) return [];
+  try {
+    const { data, error } = await withTimeout(supabase.rpc("get_promo_popups"), 3000);
+    if (error) throw error;
+    return (data ?? []) as PromoPopup[];
+  } catch (e) {
+    console.warn("[home] promo pop-ups unavailable:", (e as Error).message);
+    return [];
+  }
+}
+
 export type MenuData = { categories: MenuCategory[]; branch: Branch; live: boolean };
 
 /** Full menu for /menu. Empty categories are hidden. */

@@ -11,9 +11,10 @@ import { SiteFooter } from "@/components/site-footer";
 import { ProductCard } from "@/components/product-card";
 import { PizzaAssembly } from "@/components/pizza-assembly";
 import { WelcomePopup } from "@/components/welcome-popup";
+import { PromoPopup } from "@/components/promo-popup";
 import { Mascot, SectionTitle } from "@/components/brand";
 import { ChainMark, ChainPattern } from "@/components/brand-pattern";
-import { getHomeData, openStatus } from "@/lib/data";
+import { getHomeData, getPromoPopups, openStatus } from "@/lib/data";
 import { getDictionary, isLocale, type Locale } from "@/lib/i18n";
 import { brand, type MascotPose } from "@/lib/brand";
 import { telHref, timeLabel } from "@/lib/format";
@@ -29,7 +30,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   if (!isLocale(raw)) notFound();
   const locale: Locale = raw;
   const t = getDictionary(locale);
-  const data = await getHomeData();
+  const [data, promos] = await Promise.all([getHomeData(), getPromoPopups()]);
   const { open } = openStatus(data.branch);
   const Arrow = locale === "ar" ? ArrowLeft : ArrowRight;
   const name = (i: { name_en: string; name_ar: string }) => (locale === "ar" ? i.name_ar : i.name_en);
@@ -348,6 +349,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
 
       <SiteFooter locale={locale} />
       <WelcomePopup locale={locale} t={t.welcome} />
+      <PromoPopup locale={locale} promos={promos} t={t.promoPopup} />
     </>
   );
 }

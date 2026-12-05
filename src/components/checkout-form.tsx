@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Banknote, Clock, Loader2, MapPin, Smartphone, Star, Tag, X } from "lucide-react";
 import { OrderTypeToggle, TotalsRows, useCartSummary } from "./cart-view";
 import { ReservationPicker } from "./reservation-picker";
+import { PROMO_PREFILL_KEY, PROMO_PREFILL_MAX_AGE_MS } from "./promo-popup";
 import { LocationPicker, geocodeAddress, mapsLink, type LatLng } from "./location-picker";
 import type { Branch } from "@/lib/data";
 import { openStatus } from "@/lib/data";
@@ -114,6 +115,11 @@ export function CheckoutForm({
     } catch {
       // nothing saved / storage blocked
     }
+    // A code picked in the home-page promo pop-up: fill the box (the customer still taps Apply)
+    try {
+      const picked = JSON.parse(window.localStorage.getItem(PROMO_PREFILL_KEY) ?? "null") as { code?: string; at?: number } | null;
+      if (picked?.code && Date.now() - (picked.at ?? 0) < PROMO_PREFILL_MAX_AGE_MS) setPromoInput((cur) => cur || picked.code!);
+    } catch {}
     setOpen(openStatus(branch).open);
   }, [branch]);
 

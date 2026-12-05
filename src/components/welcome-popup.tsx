@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Bike, CalendarDays, ShoppingBag, X } from "lucide-react";
 import { Mascot } from "./brand";
+import { WELCOME_CLOSED_EVENT } from "./promo-popup";
 import type { Dictionary, Locale } from "@/lib/i18n";
 import { useCart, type OrderType } from "@/lib/cart";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ export function WelcomePopup({ locale, t }: { locale: Locale; t: Dictionary["wel
   const close = () => {
     ref.current?.close();
     setOpen(false);
+    window.dispatchEvent(new Event(WELCOME_CLOSED_EVENT)); // lets a promo pop-up show next
   };
 
   const choose = (type: OrderType) => {
